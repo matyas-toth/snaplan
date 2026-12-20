@@ -1,0 +1,103 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native:
+    env:
+      RUSTUP_TOOLCHAIN: '1.95.0'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { runner: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
+          - { runner: macos-15-intel, target: x86_64-apple-darwin }
+          - { runner: macos-15, target: aarch64-apple-darwin }
+          - { runner: windows-2025, target: x86_64-pc-windows-msvc }
+          - { runner: windows-11-arm, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - run: rustup toolchain install 1.95.0 --profile minimal --target ${{ matrix.target }}
+      - run: cargo +1.95.0 build --locked --release --target ${{ matrix.target }}
+      - name: Pack and smoke test
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          destination=$(node scripts/package-native.mjs "$TARGET")
+          mkdir -p dist/tarballs
+          archive=$(npm pack "$destination" --silent --pack-destination dist/tarballs)
+          launcher=$(npm pack --silent --pack-destination dist/tarballs)
+          npm install --global --no-audit --no-fund "./dist/tarballs/$archive" "./dist/tarballs/$launcher"
+          snaplan --version
+          snaplan create --help
+          rm "dist/tarballs/$launcher"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: npm-${{ matrix.target }}
+          path: dist/tarballs/*.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: native
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Check release tag
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "v$version"
+          npm pkg set repository.type=git "repository.url=git+${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: npm-*
+          merge-multiple: true
+          path: dist/tarballs
+      - name: Publish platform packages, then the launcher
+        run: |
+          version=$(node -p "require('./package.json').version")
+          publish() {
+            local archive="$1" name integrity expected
+            name=${archive##*/}
+            name=${name%"-$version.tgz"}
+            if integrity=$(npm view "$name@$version" dist.integrity) && [ -n "$integrity" ]; then
+              expected=$(node -e '
+                const { createHash } = require("node:crypto");
+                const { readFileSync } = require("node:fs");
+                const bytes = readFileSync(process.argv[1]);
+                const digest = createHash("sha512").update(bytes).digest("base64");
+                process.stdout.write("sha512-" + digest);
+              ' "$archive")
+              if [ "$expected" != "$integrity" ]; then
+                echo "Published content for $name@$version differs from $archive" >&2
+                return 1
+              fi
+              echo "$name@$version is already published"
+              return
+            fi
+            npm publish "$archive" --access public --provenance
+          }
+          for artifact in dist/tarballs/*.tgz; do
+            publish "$artifact"
+          done
+          launcher=$(npm pack --silent --pack-destination dist)
+          publish "dist/$launcher"

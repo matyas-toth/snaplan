@@ -1,0 +1,27 @@
+{
+  "name": "snaplan",
+  "version": "0.1.0",
+  "description": "Create a private LAN between strangers anywhere in the world with one command",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "snaplan": "npm/snaplan.cjs"
+  },
+  "files": [
+    "DEVELOPMENT.md",
+    "npm/snaplan.cjs",
+    "npm/platforms.json"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": ["lan", "vpn", "p2p", "rust", "networking"],
+  "optionalDependencies": {
+    "snaplan-darwin-arm64": "0.1.0",
+    "snaplan-darwin-x64": "0.1.0",
+    "snaplan-linux-arm64": "0.1.0",
+    "snaplan-linux-x64": "0.1.0",
+    "snaplan-win32-arm64": "0.1.0",
+    "snaplan-win32-x64": "0.1.0"
+  }
+}

@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a reproducible problem with SnapLAN
+body:
+  - type: input
+    id: version
+    attributes:
+      label: SnapLAN version
+      description: Output from snaplan --version
+    validations:
+      required: true
+  - type: input
+    id: platforms
+    attributes:
+      label: Host and guest platforms
+      placeholder: Ubuntu 24.04 x64 and Windows 11 ARM64
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include commands and whether the devices share a physical LAN.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Remove invitation codes and any public addresses you want to keep private.
+      render: text
